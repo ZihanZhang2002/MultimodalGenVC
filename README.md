@@ -1,78 +1,79 @@
 <div align="center">
   <img src="figures/logo.png" width="260"/>
 
-  <h2>MMGenVC：Text-Infinity-GenVC</h2>
-  <p>用一句文字描述指定目标音色的零样本语音转换</p>
+  <h2>MMGenVC: Text-Infinity-GenVC</h2>
+  <p>Zero-shot voice conversion whose target voice is given by a text description</p>
+  <p>English | <a href="README_zh.md">中文</a></p>
 </div>
 
-## 简介
+## Overview
 
-[GenVC](https://github.com/caizexin/GenVC) 是一个基于语言模型的零样本语音转换（VC）系统，目标音色由一段参考音频指定。MMGenVC 改为用**文字描述**来指定目标音色，例如：
+[GenVC](https://github.com/caizexin/GenVC) is a language-model-based zero-shot voice conversion (VC) system that takes the target voice from a reference recording. MMGenVC instead takes the target voice from a **text description**, for example:
 
 > *"An American male speaks with a measured speed and a low-pitched, deep voice in a slightly clean environment."*
 
-直接把文本（e5-large-v2）喂给 style perceiver 效果不好：一句描述只有约 20–60 个 token，比音频和图像少得多，text 模态训练不收敛。因此本项目先用预训练的文生图模型 [Infinity](https://github.com/FoundationVision/Infinity) 把描述生成一张图像，再把这张图像当作 style prompt：
+Feeding text (e5-large-v2) directly to the style perceiver did not work: a description has only about 20–60 tokens, far fewer than an audio or image prompt, and the text modality did not converge in training. MMGenVC therefore first turns the description into an image with the pretrained text-to-image model [Infinity](https://github.com/FoundationVision/Infinity), then uses that image as the style prompt:
 
 ```mermaid
 flowchart LR
-    T["说话人描述 (text)"] -->|Infinity-2B| I["生成图像"]
-    I -->|"CLIP ViT-B/32 (冻结)<br/>50 tokens × 768"| P["image_proj<br/>768 → d"]
+    T["Speaker description (text)"] -->|Infinity-2B| I["Generated image"]
+    I -->|"CLIP ViT-B/32 (frozen)<br/>50 tokens × 768"| P["image_proj<br/>768 → d"]
     P --> S["Style Perceiver<br/>32 latents"]
-    SRC["源语音"] -->|"ContentVec + Content DVAE"| C["content tokens"]
+    SRC["Source speech"] -->|"ContentVec + Content DVAE"| C["Content tokens"]
     S --> G["GenVC GPT"]
     C --> G
-    G -->|acoustic latents| V["HiFi-GAN"] --> O["转换后语音"]
+    G -->|acoustic latents| V["HiFi-GAN"] --> O["Converted speech"]
 ```
 
-GenVC 主干（GPT、DVAE、vocoder）保持不变：
+The GenVC backbone (GPT, DVAEs, vocoder) is unchanged:
 
 <p align="center"><img src="figures/genVC.png" width="85%"/></p>
 
-与 GenVC 相比的改动：
+Changes from GenVC:
 
-- 新增 `image_proj`（LayerNorm + Linear 768→d），把 CLIP 特征投影到 GPT 维度，然后送入与原 audio prompt **共用**的 perceiver。
-- GPT 可以直接用 `GenVC_small.pth` 初始化，只有 `image_proj` 是新参数。
-- 数据 sampler 每个 epoch 都把样本和 batch 全量重新打乱。之前 metafile 中 VCTK 部分没有 shuffle，导致 loss 周期性波动。
+- A new `image_proj` (LayerNorm + Linear 768→d) projects CLIP features to the GPT width. They then go through the **same** perceiver as GenVC's audio prompt.
+- The GPT can be initialised from `GenVC_small.pth`; `image_proj` is the only new parameter.
+- The data sampler reshuffles all samples and all batches every epoch. An unshuffled VCTK block in the metafile had caused periodic loss oscillation.
 
-## 目录结构
+## Repository layout
 
 ```
 MultimodalGenVC/
-├── train_multimodal_genVC.py        # 训练 GPT（text2image prompt）
-├── train_multimodal_vocoder.py      # 训练 HiFi-GAN
-├── infer_multimodal.py              # 推理 / 批量 style alignment
-├── multimodal_dataset.py            # 数据集 + 全量 shuffle 的 batch sampler
+├── train_multimodal_genVC.py        # train the GPT (text2image prompts)
+├── train_multimodal_vocoder.py      # train HiFi-GAN
+├── infer_multimodal.py              # inference / batch style alignment
+├── multimodal_dataset.py            # dataset + fully shuffling batch sampler
 ├── configs/
-│   ├── multimodal_configs.py        # 配置项
-│   └── multimodal_presets.py        # ★ 数据路径 PATHS、默认超参、命令行参数
+│   ├── multimodal_configs.py        # config fields
+│   └── multimodal_presets.py        # ★ data PATHS, default hyper-parameters, CLI flags
 ├── layers/
 │   ├── multimodal_gpt.py            # GenVC GPT + image_proj
-│   ├── modality_encoders.py         # 冻结的 CLIP
-│   └── ...                          # GenVC 原有模块
+│   ├── modality_encoders.py         # frozen CLIP
+│   └── ...                          # original GenVC modules
 ├── trainers/
 │   ├── multimodal_gpt_trainer.py
 │   └── multimodal_hifigan_trainer.py
 ├── infinity_tools/
-│   ├── gen_speaker_images.py        # 文本 → 图像（需复制到 Infinity/tools/）
-│   └── gen_images.sh                # 一键生成脚本
+│   ├── gen_speaker_images.py        # text → image (copy into Infinity/tools/)
+│   └── gen_images.sh                # one-line generation script
 ├── samples/
-│   ├── EF4_ENG_0112_1.wav, EM1_ENG_0037_1.wav   # 测试用源语音
-│   └── prompts.txt                  # 10 条测试描述
-└── README_GenVC.md                  # GenVC 原 README
+│   ├── EF4_ENG_0112_1.wav, EM1_ENG_0037_1.wav   # source speech for testing
+│   └── prompts.txt                  # 10 test descriptions
+└── README_GenVC.md                  # original GenVC README
 ```
 
 ---
 
-## 1. 环境配置
+## 1. Environment setup
 
-Infinity 需要 `torch>=2.5.1` 和 flash-attn，GenVC 需要 `torch 2.3` 和 fairseq，两者装不到同一个环境里，所以要建**两个 conda 环境**：
+Infinity needs `torch>=2.5.1` and flash-attn, while GenVC needs `torch 2.3` and fairseq, so they cannot share an environment. You need **two conda environments**:
 
-| 环境 | 用途 |
+| Environment | Used for |
 | --- | --- |
-| `infinity` | 第 2 步：文本 → 图像 |
-| `mmgenvc` | 第 3–5 步：训练和推理 |
+| `infinity` | Step 2: text → image |
+| `mmgenvc` | Steps 3–5: training and inference |
 
-### 1.1 MMGenVC 环境
+### 1.1 MMGenVC environment
 
 ```bash
 git clone https://github.com/ZihanZhang2002/MultimodalGenVC.git
@@ -81,16 +82,16 @@ cd MultimodalGenVC
 conda create -n mmgenvc python=3.10 -y
 conda activate mmgenvc
 
-# 顺序与 GenVC 一致：pip 20.3.4 才能顺利装上 fairseq
+# Same order as GenVC: pip 20.3.4 is needed to install fairseq
 pip install pip==20.3.4
 pip install transformers==4.33.0
 pip install fairseq
 pip install torch==2.3.0 torchaudio==2.3.0
 pip install -r requirements.txt
-pip install -U huggingface_hub   # 用于下载权重
+pip install -U huggingface_hub   # for downloading weights
 ```
 
-下载 GenVC 预训练权重（DVAE、ContentVec、GenVC_small），放到 `pre_trained/`：
+Download the GenVC pretrained weights (DVAEs, ContentVec, GenVC_small) into `pre_trained/`:
 
 ```bash
 huggingface-cli download ZexinCai/GenVC --include "pre_trained/*" --local-dir .
@@ -98,9 +99,9 @@ ls pre_trained
 # acoustic_dvae.pth  content_dvae.pth  contentVec.pt  GenVC_small.pth  mel_stats.pth ...
 ```
 
-CLIP（`openai/clip-vit-base-patch32`）会在第一次运行时自动下载。如果服务器不能联网，先在能联网的机器上下载好，再设置 `HF_HOME` 指向缓存目录。
+CLIP (`openai/clip-vit-base-patch32`) is downloaded automatically on the first run. If your server has no internet access, download it on a machine that does and point `HF_HOME` to that cache.
 
-### 1.2 Infinity 环境
+### 1.2 Infinity environment
 
 ```bash
 git clone https://github.com/FoundationVision/Infinity.git
@@ -109,31 +110,31 @@ cd Infinity
 conda create -n infinity python=3.10 -y
 conda activate infinity
 pip install torch==2.5.1 torchvision --index-url https://download.pytorch.org/whl/cu121
-pip install -r requirements.txt      # 包含 flash_attn，编译需要一些时间
+pip install -r requirements.txt      # includes flash_attn, which takes a while to build
 
-# 权重：Infinity-2B、VAE、flan-t5-xl
+# Weights: Infinity-2B, VAE, flan-t5-xl
 huggingface-cli download FoundationVision/infinity infinity_2b_reg.pth infinity_vae_d32reg.pth --local-dir weights
-mv weights/infinity_vae_d32reg.pth weights/infinity_vae_d32_reg.pth     # 与 scripts/infer.sh 里的文件名对齐
+mv weights/infinity_vae_d32reg.pth weights/infinity_vae_d32_reg.pth     # match the file name in scripts/infer.sh
 huggingface-cli download google/flan-t5-xl --local-dir weights/flan-t5-xl
 
-# 放入本项目的生成脚本
+# Add this project's generation script
 cp /path/to/MultimodalGenVC/infinity_tools/gen_speaker_images.py tools/
 cp /path/to/MultimodalGenVC/infinity_tools/gen_images.sh .
 ```
 
 ---
 
-## 2. 数据准备
+## 2. Data preparation
 
-### 2.1 需要的文件
+### 2.1 Required files
 
-| 文件 | 每行格式 | 说明 |
+| File | Line format | Content |
 | --- | --- | --- |
-| `train_wavs.txt` / `test_wavs.txt` | `wav_path\|spk` | DreamVoice 说话人的音频（LibriTTS-R + VCTK） |
-| `dv_spk2text.txt` | `spk\|gender\|prompt`（也接受 `spk\|prompt`） | 每个说话人的音色描述，可以有多行 |
-| `metadata.txt` | `spk\|gender\|prompt\|image_path` | 由 2.2 生成 |
+| `train_wavs.txt` / `test_wavs.txt` | `wav_path\|spk` | Speech from the DreamVoice speakers (LibriTTS-R + VCTK) |
+| `dv_spk2text.txt` | `spk\|gender\|prompt` (`spk\|prompt` also works) | Voice descriptions; a speaker may have several lines |
+| `metadata.txt` | `spk\|gender\|prompt\|image_path` | Produced in step 2.2 |
 
-例子：
+Example:
 
 ```
 # train_wavs.txt
@@ -144,21 +145,21 @@ cp /path/to/MultimodalGenVC/infinity_tools/gen_images.sh .
 p225|female|A Southern English female with a soft, breathy voice.
 ```
 
-注意：
+Notes:
 
-- `spk` 必须在 wav 列表和描述文件之间一致。没有图像的说话人会在加载时被丢弃，丢了多少会打印出来。
-- wav 列表的顺序无所谓，sampler 每个 epoch 都会全量打乱。
+- `spk` must match between the wav lists and the description file. Speakers without an image are dropped at load time, and the number dropped is printed.
+- The order of the wav lists does not matter: the sampler reshuffles everything every epoch.
 
-### 2.2 文本 → 图像（`infinity` 环境）
+### 2.2 Text → image (`infinity` environment)
 
 ```bash
 conda activate infinity
 cd /path/to/Infinity
 
-# 单卡
+# One GPU
 bash gen_images.sh /path/to/dv_spk2text.txt metadata
 
-# 多卡：每张卡一个分片，全部跑完后合并
+# Several GPUs: one shard per GPU, then merge
 for i in 0 1 2 3; do
   CUDA_VISIBLE_DEVICES=$i bash gen_images.sh /path/to/dv_spk2text.txt metadata --num_shards 4 --shard_id $i &
 done; wait
@@ -166,14 +167,14 @@ python3 tools/gen_speaker_images.py --prompt_file /path/to/dv_spk2text.txt --out
     --pn 1M --model_path x --merge_only --num_shards 4
 ```
 
-- 输出：`metadata/images/<spk>_<行号>.jpg` 和 `metadata/metadata.txt`。
-- 中断后重新运行会跳过已生成的图像。
-- 我们的 DreamVoice 生成集：900 个说话人，9240 条描述，每条描述对应 9240 张图像中的一张。
-- 可选：加 `--prompt_template "A close-up portrait photo of the speaker. {prompt}"`，让生成的图像更偏人脸。
+- Output: `metadata/images/<spk>_<line_index>.jpg` and `metadata/metadata.txt`.
+- Re-running after an interruption skips images that already exist.
+- Our DreamVoice set: 900 speakers and 9,240 descriptions, with one generated image per description (9,240 images).
+- Optional: `--prompt_template "A close-up portrait photo of the speaker. {prompt}"` pushes the images towards faces.
 
-### 2.3 填写路径
+### 2.3 Set the paths
 
-修改 [configs/multimodal_presets.py](configs/multimodal_presets.py) 里的 `PATHS`：
+Edit `PATHS` in [configs/multimodal_presets.py](configs/multimodal_presets.py):
 
 ```python
 PATHS = dict(
@@ -183,80 +184,80 @@ PATHS = dict(
 )
 ```
 
-也可以不改文件，在命令行用 `--train_metafile`、`--test_metafile`、`--text2image_file` 覆盖。
+Or leave the file as is and override them on the command line with `--train_metafile`, `--test_metafile` and `--text2image_file`.
 
 ---
 
-## 3. 训练 GPT（`mmgenvc` 环境）
+## 3. Train the GPT (`mmgenvc` environment)
 
 ```bash
 conda activate mmgenvc
 cd MultimodalGenVC
-wandb login          # 可选；不用的话加 --no_wandb
+wandb login          # optional; otherwise add --no_wandb
 
 CUDA_VISIBLE_DEVICES=0 python train_multimodal_genVC.py --run_name text_infinity_genvc
 ```
 
-默认配置：
+Defaults:
 
-| 项目 | 值 |
+| Item | Value |
 | --- | --- |
-| 初始化 | `pre_trained/GenVC_small.pth`（`--gpt_checkpoint ''` 从头训练） |
-| 优化器 | AdamW，lr=1e-6，betas=(0.9, 0.96)，weight decay=1e-6 |
-| 学习率 | warmup 6000 步，MultiStepLR milestones=[14, 20] epoch，gamma=0.5 |
-| batch / grad clip | 24 / 1.0 |
-| 内容 token 长度 | 15–100（1.2–8 秒） |
-| 视觉编码器 | `openai/clip-vit-base-patch32`，`select_layer=-1`，保留 CLS + patch |
+| Initialisation | `pre_trained/GenVC_small.pth` (`--gpt_checkpoint ''` trains from scratch) |
+| Optimizer | AdamW, lr=1e-6, betas=(0.9, 0.96), weight decay=1e-6 |
+| Learning rate | 6000 warm-up steps, MultiStepLR milestones=[14, 20] epochs, gamma=0.5 |
+| Batch size / grad clip | 24 / 1.0 |
+| Content-token length | 15–100 (1.2–8 s) |
+| Vision encoder | `openai/clip-vit-base-patch32`, `select_layer=-1`, CLS + patch tokens |
 
-常用参数：
+Useful flags:
 
-| 参数 | 作用 |
+| Flag | Effect |
 | --- | --- |
-| `--mix_audio` | 同时用 GenVC 原本的 audio prompt（masking GT）训练，防止 GPT 退化 |
-| `--modality_upsample text2image=2` | 配合 `--mix_audio`，让 text2image batch 每个 epoch 过两遍 |
-| `--batch_size` / `--lr` / `--epochs` | 覆盖默认超参 |
-| `--restore_path exp/.../checkpoint_xxx.pth` | 断点续训 |
-| `--output_path` | 输出目录，默认 `exp/<run_name>` |
+| `--mix_audio` | Also train with GenVC's own audio prompts (masking GT) so the GPT does not degrade |
+| `--modality_upsample text2image=2` | With `--mix_audio`, use each text2image batch twice per epoch |
+| `--batch_size` / `--lr` / `--epochs` | Override the defaults |
+| `--restore_path exp/.../checkpoint_xxx.pth` | Resume training |
+| `--output_path` | Output directory (default `exp/<run_name>`) |
 
-不认识的参数会传给 Coqui Trainer。
+Unrecognised flags are passed on to the Coqui Trainer.
 
-wandb 上主要看 `loss_mel_ce_text2image` 和 `top10acc_text2image`。每个 epoch 还会记录一组 eval 样本（prompt 图像、重建音频、换成其他图像后的转换音频）。mel CE 降到 4.0 以下后才会上传样本，因为之前的 Griffin-Lim 音频听不出什么。
+On wandb, the main curves are `loss_mel_ce_text2image` and `top10acc_text2image`. Each epoch also logs an eval sample: the prompt image, the reconstruction, and a conversion to another sample's image. Samples are uploaded only after the mel CE drops below 4.0, because earlier Griffin-Lim audio is not informative.
 
-## 4. 训练 Vocoder
+## 4. Train the vocoder
 
-GPT 训好后，在它的 latent 上训练 HiFi-GAN（单张 A100 约一周）：
+Once the GPT is trained, train HiFi-GAN on its latents (about a week on one A100):
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python train_multimodal_vocoder.py \
     --gpt_checkpoint exp/text_infinity_genvc/<run>/best_model.pth \
-    --hifigan_checkpoint pre_trained/GenVC_small.pth      # 可选：从 GenVC 的 vocoder 热启动
+    --hifigan_checkpoint pre_trained/GenVC_small.pth      # optional: warm start from GenVC's vocoder
 ```
 
-Vocoder 只用 `train_metafile` 里的音频训练（audio prompt），不需要图像。
+The vocoder is trained only on the speech in `train_metafile` (with audio prompts); it needs no images.
 
 ---
 
-## 5. 推理（`mmgenvc` 环境）
+## 5. Inference (`mmgenvc` environment)
 
-推理分两步：先在 `infinity` 环境把描述生成图像，再在 `mmgenvc` 环境做转换。
+Inference has two steps: generate the images from the descriptions in the `infinity` environment, then convert in the `mmgenvc` environment.
 
-**加载模型的两种方式**
+**Two ways to load the model**
 
-| 情况 | 参数 |
+| Situation | Flags |
 | --- | --- |
-| vocoder 已训好 | `--model_path exp/..._hifigan/<run>/best_model.pth` |
-| vocoder 还没训好 | `--gpt_path exp/text_infinity_genvc/<run>/best_model.pth --vocoder_path pre_trained/GenVC_small.pth`（借用 GenVC 的 HiFi-GAN） |
+| Vocoder trained | `--model_path exp/..._hifigan/<run>/best_model.pth` |
+| Vocoder not trained yet | `--gpt_path exp/text_infinity_genvc/<run>/best_model.pth --vocoder_path pre_trained/GenVC_small.pth` (borrows GenVC's HiFi-GAN) |
 
-### 5.1 批量测试（Text2Audio Style Alignment）
+### 5.1 Batch test (Text2Audio Style Alignment)
 
-用 `samples/prompts.txt` 里的 10 条描述，对两段源语音分别做转换：
+Convert two source utterances with each of the 10 descriptions in `samples/prompts.txt`:
 
 ```bash
-# ① 文本 → 图像
+# ① text → image
 conda activate infinity && cd /path/to/Infinity
 bash gen_images.sh /path/to/MultimodalGenVC/samples/prompts.txt alignment_images
 
-# ② 图像 → 语音
+# ② image → speech
 conda activate mmgenvc && cd /path/to/MultimodalGenVC
 python infer_multimodal.py \
     --gpt_path exp/text_infinity_genvc/<run>/best_model.pth --vocoder_path pre_trained/GenVC_small.pth \
@@ -266,7 +267,7 @@ python infer_multimodal.py \
     --out_dir samples/alignment
 ```
 
-输出：
+Output:
 
 ```
 samples/alignment/
@@ -275,9 +276,9 @@ samples/alignment/
 └── manifest.tsv     # source / id / gender / prompt / image / output / gender_correct
 ```
 
-`manifest.tsv` 的 `gender_correct` 列留空，听完手动填 True/False，统计得到 Gender Accuracy。
+The `gender_correct` column of `manifest.tsv` is left empty. Fill in True/False after listening to compute Gender Accuracy.
 
-### 5.2 单条转换
+### 5.2 Single conversion
 
 ```bash
 python infer_multimodal.py --model_path <ckpt> \
@@ -286,22 +287,22 @@ python infer_multimodal.py --model_path <ckpt> \
     --output_path samples/converted.wav
 ```
 
-- `--ref_audio xxx.wav`：用原 GenVC 的音频参考作对照。
-- `--top_k`（默认 15）对音质影响较大，可以调。
-- `--seed`：固定采样结果。
+- `--ref_audio xxx.wav`: use GenVC's original audio reference as a baseline.
+- `--top_k` (default 15) strongly affects quality and is worth tuning.
+- `--seed`: makes sampling reproducible.
 
 ---
 
-## 常见问题
+## FAQ
 
-- **`ModuleNotFoundError: infinity`**：`gen_images.sh` 必须在 Infinity 仓库根目录下运行，并且 `gen_speaker_images.py` 已经复制到 `Infinity/tools/`。
-- **fairseq 装不上**：确认 Python 是 3.10，并且先执行了 `pip install pip==20.3.4`。
-- **loss 周期性波动**：通常是数据顺序问题。本项目的 sampler 已经会全量打乱；如果你换了自己的 DataLoader，务必打开 shuffle。
-- **`text2image: 0 utterances`**：wav 列表里的 `spk` 和 `metadata.txt` 第一列对不上。
+- **`ModuleNotFoundError: infinity`**: run `gen_images.sh` from the Infinity repository root, after copying `gen_speaker_images.py` into `Infinity/tools/`.
+- **fairseq fails to install**: use Python 3.10 and run `pip install pip==20.3.4` first.
+- **Periodic loss oscillation**: usually caused by data order. This project's sampler already reshuffles everything; if you use your own DataLoader, turn shuffling on.
+- **`text2image: 0 utterances`**: the `spk` values in the wav list do not match the first column of `metadata.txt`.
 
-## 致谢
+## Acknowledgements
 
-- [GenVC](https://github.com/caizexin/GenVC)：语音转换主干，原说明见 [README_GenVC.md](README_GenVC.md)
-- [Infinity](https://github.com/FoundationVision/Infinity)：文生图模型
-- DreamVoice：说话人音色描述数据
+- [GenVC](https://github.com/caizexin/GenVC): the voice conversion backbone; its original README is in [README_GenVC.md](README_GenVC.md)
+- [Infinity](https://github.com/FoundationVision/Infinity): the text-to-image model
+- DreamVoice: the speaker voice descriptions
 - [CLIP](https://huggingface.co/openai/clip-vit-base-patch32)
