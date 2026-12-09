@@ -295,3 +295,4 @@ python infer_multimodal.py --model_path <ckpt> \
 - [Infinity](https://github.com/FoundationVision/Infinity): the text-to-image model
 - DreamVoice: the speaker voice descriptions
 - [CLIP](https://huggingface.co/openai/clip-vit-base-patch32)
+
