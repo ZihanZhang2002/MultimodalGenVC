@@ -14,20 +14,9 @@
 
 Feeding text (e5-large-v2) directly to the style perceiver did not work: a description has only about 20–60 tokens, far fewer than an audio or image prompt, and the text modality did not converge in training. MMGenVC therefore first turns the description into an image with the pretrained text-to-image model [Infinity](https://github.com/FoundationVision/Infinity), then uses that image as the style prompt:
 
-```mermaid
-flowchart LR
-    T["Speaker description (text)"] -->|Infinity-2B| I["Generated image"]
-    I -->|"CLIP ViT-B/32 (frozen)<br/>50 tokens × 768"| P["image_proj<br/>768 → d"]
-    P --> S["Style Perceiver<br/>32 latents"]
-    SRC["Source speech"] -->|"ContentVec + Content DVAE"| C["Content tokens"]
-    S --> G["GenVC GPT"]
-    C --> G
-    G -->|acoustic latents| V["HiFi-GAN"] --> O["Converted speech"]
-```
+<p align="center"><img src="figures/mmgenvc.png" width="100%"/></p>
 
-The GenVC backbone (GPT, DVAEs, vocoder) is unchanged:
-
-<p align="center"><img src="figures/genVC.png" width="85%"/></p>
+The reference text prompt is first turned into an image by Infinity. The generated image tokens then go through the same Image-Audio Processing Module (style perceiver) used for reference voices and face images, and become the conditioning tokens of GenVC's causal language model. The language model reads these together with the content tokens of the source utterance and generates the audio tokens of the converted speech. This repository implements the text branch (left).
 
 Changes from GenVC:
 

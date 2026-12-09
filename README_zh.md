@@ -14,20 +14,9 @@
 
 直接把文本（e5-large-v2）喂给 style perceiver 效果不好：一句描述只有约 20–60 个 token，比音频和图像少得多，text 模态训练不收敛。因此本项目先用预训练的文生图模型 [Infinity](https://github.com/FoundationVision/Infinity) 把描述生成一张图像，再把这张图像当作 style prompt：
 
-```mermaid
-flowchart LR
-    T["说话人描述 (text)"] -->|Infinity-2B| I["生成图像"]
-    I -->|"CLIP ViT-B/32 (冻结)<br/>50 tokens × 768"| P["image_proj<br/>768 → d"]
-    P --> S["Style Perceiver<br/>32 latents"]
-    SRC["源语音"] -->|"ContentVec + Content DVAE"| C["content tokens"]
-    S --> G["GenVC GPT"]
-    C --> G
-    G -->|acoustic latents| V["HiFi-GAN"] --> O["转换后语音"]
-```
+<p align="center"><img src="figures/mmgenvc.png" width="100%"/></p>
 
-GenVC 主干（GPT、DVAE、vocoder）保持不变：
-
-<p align="center"><img src="figures/genVC.png" width="85%"/></p>
+文本描述先由 Infinity 生成图像。生成图像的 token 和参考语音、参考人脸图像一样，送入同一个 Image-Audio Processing Module（style perceiver），得到 conditioning token。GenVC 的因果语言模型结合这些 conditioning token 和源语音的 content token，生成转换后语音的 audio token。本仓库实现的是图中左侧的文本分支。
 
 与 GenVC 相比的改动：
 
