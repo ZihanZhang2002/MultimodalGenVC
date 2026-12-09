@@ -1,0 +1,10 @@
+1|male|A British male speaker with a husky, authoritative voice delivers his words at a measured pace, recording taking place in a slightly noisy environment. His voice is medium-pitched, textured with raspy undertones.
+2|female|A British female speaker with a husky, authoritative voice delivers her words at a measured pace, recording taking place in a slightly noisy environment. Her voice is medium-pitched, textured with raspy undertones.
+3|female|A female speaker with a Polish accent delivers her speech at a slow pace, her voice shrill and hesitant in tone. Her pitch is medium, and her speech is characterized by a silky texture, but she stammers slightly and the recording takes place in a noisy environment.
+4|male|A male speaker with a Polish accent delivers his speech at a slow pace, his voice shrill and hesitant in tone. His pitch is medium, and his speech is characterized by a silky texture, but he stammers slightly and the recording takes place in a noisy environment.
+5|female|With a voice as sophisticated as a cool spring breeze, this speaker exudes an air of calm assurance, her words resonating with a sense of clarity and elegance.
+6|male|With a voice as sophisticated as a cool spring breeze, this speaker exudes an air of calm assurance, his words resonating with a sense of clarity and elegance.
+7|female|Her voice is like a fine wine, rich, mature, and slightly sweet, leaving a lasting impression.
+8|male|His voice is like a fine wine, rich, mature, and slightly sweet, leaving a lasting impression.
+9|female|An American female speaks with a measured speed and a low-pitched, deep voice in a slightly clean environment. Her speech flows smoothly.
+10|male|An American male speaks with a measured speed and a low-pitched, deep voice in a slightly clean environment. His speech flows smoothly.
